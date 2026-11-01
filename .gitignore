@@ -1,0 +1,5 @@
+# Proofreading runs carry the document's text
+.proofread-runs/
+__pycache__/
+*.pyc
+.pytest_cache/
