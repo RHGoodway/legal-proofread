@@ -35,7 +35,7 @@ The first five rows are one run each of this copy; every mark was also placed in
 ## Install
 
 ```
-git clone https://github.com/<owner>/legal-proofread
+git clone https://github.com/RHGoodway/legal-proofread
 python legal-proofread/proofread/scripts/prepare.py --install
 ```
 
