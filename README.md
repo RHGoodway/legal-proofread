@@ -1,30 +1,25 @@
 # Legal proofread
 
-A Claude Code skill that proofreads a legal document in full and marks every error it finds: typos, misspellings, wrong words, grammar, punctuation, defined terms, clause numbering, internal cross-references, and anything stated two inconsistent ways. For a Word document it also makes a copy with each fix as a tracked change and each note as a comment, ready to accept or reject.
+A Claude Code skill that proofreads a legal document in Word from beginning to end and marks every error it finds. It returns a copy of the document with each fix as a tracked change and each query as a comment, for you to accept or reject. It also reads Markdown and plain text; a Google Docs or Pages document can be downloaded as a Word file first.
+
+It looks for:
+
+- typos, misspellings and wrong words ("trail" for "trial", a missing "not", a party named in the wrong role);
+- grammar and punctuation;
+- defined terms used before they are defined, never defined, defined twice, written in lower case, or defined and never used;
+- clause numbering and internal cross-references;
+- anything stated two ways: names, dates, amounts in words and figures, weekdays against dates, totals;
+- inconsistent style: one date, amount or heading written differently from all the others;
+- in a Word document, formatting that differs from the rest, such as a definition not in bold or a paragraph pasted in another font.
 
 ## How it works
 
-Claude proofreads well once it has actually read the text. The failures are in getting the text to it: a search in place of a read, or a read that stops after the first chunk a file tool returns. So this skill never asks Claude to open the document.
+Claude proofreads well when the whole text is in front of it. The skill puts it there, and leaves everything else to code.
 
-1. **Code reads the document.** `prepare.py` takes the operative text of the document (tracked changes accepted, struck text out, Word's automatic clause numbers put back in front of each paragraph, spacing exactly as written) and writes it, whole, into a Workflow script.
-2. **One reader, with no tools.** The script gives the whole text to one reader in its prompt. The reader is an agent type, `legal-proofreader`, that can do nothing but return its marks: it cannot open a file, search, fetch a page or reach a connected service. That also keeps its context small: about 11,000 tokens in all for a 3,800-word document, where a reader carrying the session's tools and services started at about 70,000.
-3. **Code places every mark.** `collect.py` checks the result was made on this run's text, finds each quoted span in the text, and lists any mark whose words are not there rather than placing it by guesswork. Three deterministic checks run beside the reader: clause numbering, amounts in words against figures, and weekdays against dates.
-4. **Word does the tracked changes.** `word_marks.py` makes the fixes in one copy of the document and has Word compare it with the original, so the tracked changes and comments are attributed to "Proofread" and the original is never touched.
-
-## How well it works
-
-It was tested on fictional English-law documents with planted errors, built by an agent that never saw the skill, and scored by code (`bench/score.py`).
-
-| Document | Words | Planted errors | Caught |
-| --- | --- | --- | --- |
-| Letter of claim | 2,980 | 27 | 27 |
-| Witness statement | 3,842 | 27 | 27 |
-| Advice memo | 3,767 | 27 | 27 |
-| Supply agreement | 4,947 | 29 | 29 |
-| Shareholders' agreement | 15,061 | 45 | 45 |
-| Share purchase agreement, automatic numbering and tables | 38,223 | 75 | 74 |
-
-The first five rows are one run each of this copy; every mark was also placed in the Word copy. The witness statement caught all 27 in each of five further runs. There were no false marks: the few extra marks were the other half of a planted inconsistency, or real slips in the base text. A short document takes about a minute and costs about $0.11 to $0.15 at API list prices; the 15,061-word agreement cost $0.32, and the 38,223-word one $0.66 in under two minutes. In comparison runs, Opus at effort medium missed a little more, extra-high effort caught no more at nearly twice the cost, and Sonnet missed more at both efforts and was slower.
+1. **Code reads the document.** `prepare.py` takes the text as a reader of the document would see it: tracked changes accepted, struck text left out, Word's automatic clause numbers restored. It writes the whole text into a Workflow script.
+2. **One reader, with no tools.** The script gives the whole text to one reader, the agent type `legal-proofreader`, in its prompt. It runs on Opus and can do nothing but return its marks: it cannot open a file, search, browse or reach a connected service.
+3. **Code places every mark.** `collect.py` checks the marks were made on this text and finds each quoted passage in it. A mark whose words it cannot find is listed, never placed by guesswork. It also checks numbering, amounts in words against figures, weekdays against dates and, in a Word document, formatting.
+4. **Word makes the tracked changes.** `word_marks.py` makes the fixes in a copy and has Word compare it with the original. Every change and comment is attributed to "Proofread", and the original is not touched.
 
 ## What you need
 
@@ -39,17 +34,19 @@ git clone https://github.com/RHGoodway/legal-proofread
 python legal-proofread/proofread/scripts/prepare.py --install
 ```
 
-This copies the reader into `~/.claude/agents/` and the skill into `~/.claude/skills/proofread/`. Start a new Claude Code session afterwards, since Claude Code reads agent definitions when a session starts.
+This copies the reader into `~/.claude/agents/` and the skill into `~/.claude/skills/proofread/`. Start a new Claude Code session afterwards: Claude Code reads agent definitions when a session starts.
 
 ## Use
 
-In Claude Code, ask it to proofread a document ("proofread contract.docx"). The skill runs `prepare.py`, the Workflow, then `collect.py`, and hands you `findings.md` and, for a Word document, the marked copy. Runs are written to `.proofread-runs/` in the working directory; they carry the document's text, so keep that folder out of version control.
+Ask Claude Code to proofread a document ("proofread contract.docx"). The skill runs `prepare.py`, the Workflow, then `collect.py`, and gives you `findings.md` and, for a Word document, the marked copy. Runs are written to `.proofread-runs/` in the working directory. They carry the document's text, so keep that folder out of version control.
 
-The reader is told it is proofreading a legal document for an English law firm, with British English as the standard. It does not mark matters of style or preference, and it leaves quoted case law and statute as quoted.
+The reader works to British English and English legal drafting, and leaves quoted case law and statute as quoted. It does not impose a house style. If a document writes dates as "1 January 2026" throughout and once as "January 1, 2026", it marks the odd one out; it does not tell you which style to use.
 
-## Scoring your own test set
+A long document is read whole by one reader. A 40-page agreement takes about three minutes and costs about $0.70 at API list prices.
 
-`bench/score.py` scores a collected run against a key of planted errors; its docstring gives the key's format. Keep the key away from the skill and never tune the skill from it, or the score measures the tuning.
+## Testing it on your own documents
+
+`bench/score.py` scores a collected run against a key of planted errors; its docstring gives the key's format. Keep the key away from the skill and never tune the skill from it, or the score measures the tuning. The skill's own tests run with `python -m pytest tests` and need `pytest` and `python-docx`.
 
 ## Licence
 

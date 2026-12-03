@@ -17,16 +17,25 @@ if (!DATA.agentType) throw new Error('proofread: the script names no reader; pre
 const TEXT = DATA.text
 
 const KINDS = 'typos; misspellings; wrong words (a real word in the wrong place, such as "form" for "from", ' +
-  '"trail" for "trial", or a party named in the wrong role); grammar; punctuation; defined terms (used but not ' +
-  'defined, defined twice, used in a different form or case, misspelt, used before they are defined); clause and ' +
-  'paragraph numbering (missing, duplicated, out of order); internal cross-references (to a clause, paragraph or ' +
-  'schedule that does not exist, or to the wrong one); and anything stated two inconsistent ways (names, dates, ' +
-  'amounts in words and figures, weekdays and dates, totals, a summary that contradicts the body)'
+  '"trail" for "trial", or a party named in the wrong role); grammar (including agreement of subject and verb, ' +
+  'singular and plural, tense, "fewer" and "less", "a" and "an"); punctuation; defined terms (used but not ' +
+  'defined, defined twice, used in a different form or case, written in lower case where the defined term is ' +
+  'meant, misspelt, used before they are defined, defined but never used, or out of alphabetical order where the ' +
+  'definitions are listed alphabetically); clause and paragraph numbering (missing, duplicated, out of order); ' +
+  'internal cross-references (to a clause, paragraph or schedule that does not exist, or to the wrong one); the ' +
+  'document departing from its own conventions (a date, amount, currency, percentage or quotation mark written ' +
+  'differently from the rest, a heading in a different case from the others, a word spelt or hyphenated two ' +
+  'ways); and anything stated two inconsistent ways (names, dates, amounts in words and figures, weekdays and ' +
+  'dates, totals, a summary that contradicts the body)'
 const CATEGORIES = ['typo', 'misspelling', 'wrong-word', 'grammar', 'punctuation', 'definition', 'numbering',
   'cross-reference', 'consistency', 'other']
 
-const STANDARD = 'British English is the house standard. Do not mark matters of style or preference, and do not ' +
-  'rewrite anything that is correct. Quoted case law and statute stay as quoted.'
+// A departure from the document's own convention is an error; the convention it chose is not. The note
+// says where the convention is set, so a mark can be rejected at a glance where the mix is meant.
+const STANDARD = 'British English is the house standard. Where the document departs from a convention it ' +
+  'follows elsewhere, mark the departure, and say in the note where the convention is set; which convention the ' +
+  'document chose is not an error. Otherwise do not mark matters of style or preference, and do not rewrite ' +
+  'anything that is correct. Quoted case law and statute stay as quoted.'
 
 const LIST_RULES = 'Return every error you find. For each: quote: the words exactly as they appear in the text, ' +
   'enough of them (usually 3 to 10) that they occur only once in it; fix: the same words corrected, or an empty ' +

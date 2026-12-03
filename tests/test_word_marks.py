@@ -115,7 +115,7 @@ def _gen(text, *numbers):
 
 
 def test_a_number_word_generates_is_never_searched_for():
-    # 2026-10-25: document-reader puts a space after a number Word generates, and Word's own text
+    # 2026-10-25: docx_text.py puts a space after a number Word generates, and Word's own text
     # does not hold the number at all. Its occurrence is counted in Word's text.
     text = "1.1 by clause 9.2 the Seller.\n19.6 by clause 9.2 the Seller pays.\n"
     labels = _gen(text, "1.1", "19.6")

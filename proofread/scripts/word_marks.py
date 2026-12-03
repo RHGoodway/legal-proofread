@@ -5,7 +5,8 @@
 collect.py calls this for a Word document; it can also be run again on a collected run. It reads
 the run (`run.json`, `text.txt`, `result.json`) and writes `<document> - proofread.docx` beside
 it: each fix as a tracked change, and each note, each mark the reader could not correct, and each
-code check as a comment. What it placed, or why it made no copy, goes into `result.json` and
+code check as a comment (a mark on hidden or struck words, which Word's Find cannot see, is
+commented on the visible words beside them). What it placed, or why it made no copy, goes into `result.json` and
 `findings.md` through collect.py's one writer. Word is driven through `word_session.py`: a
 dedicated process, copies only, the user's own Word never touched. The original document is never
 written to.
@@ -182,7 +183,7 @@ def search_window(was: str, a: int, b: int) -> Tuple[int, int]:
 
 def word_view(text: str, labels: Sequence[Sequence[int]]) -> Tuple[str, List[int], bytearray]:
     """Word's own text, as far as the run's text can say: the text less each clause number Word
-    generates and the space document-reader puts after it. Returns the view, the view index of
+    generates and the space docx_text.py puts after it. Returns the view, the view index of
     each index of the text (and of its end), and which characters of the text are not in Word's."""
     gone = bytearray(len(text))
     for a, b in labels:
@@ -219,7 +220,10 @@ def plan(text: str, findings: List[Dict], code: List[Dict], labels: Sequence[Seq
         if f.get("start") is None:
             ops.append({"kind": "skip", "why": "unplaced", "mark": f})
             continue
-        s, e = f["start"], f["end"]
+        # A mark on words Word's Find cannot see (hidden text), or that are not in the text at all
+        # (struck text), carries an anchor: the nearest words Word shows, where its comment goes.
+        anchored = bool(f.get("anchor"))
+        s, e = f["anchor"] if anchored else (f["start"], f["end"])
         was = text[s:e]
         fix = f.get("fix") or ""
         note = (f.get("note") or "").strip()
@@ -259,7 +263,7 @@ def plan(text: str, findings: List[Dict], code: List[Dict], labels: Sequence[Seq
             lo = len(vwas) - len(vwas.lstrip()) if vwas.strip() else 0
             lo, hi = _line(vwas, lo, lo)
             base, end = vs + lo, vs + hi
-            if end - base < 20:
+            if end - base < 20 and not anchored:
                 nl = view.find("\n", base)
                 end = len(view) if nl < 0 else nl
         seg = view[base:end]

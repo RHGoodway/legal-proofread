@@ -4,7 +4,8 @@
 
 Reads the reader's marks from the output file the harness writes when the workflow ends (not
 from anything a session saves), checks they were made on this run's text, places each mark in
-the text, runs the deterministic checks, adds each reader's tokens from the transcript, and
+the text, runs the deterministic checks (for a Word document, the formatting check too, whose
+hidden-text marks are reported first), adds each reader's tokens from the transcript, and
 writes `result.json` and `findings.md` beside the run. For a Word document it then makes a copy
 with tracked changes (`word_marks.py`, Windows and Word only); a failure there is reported, not
 raised. `locate` is the one way a quoted span is found in the text; the bench scores with it too.
@@ -44,6 +45,21 @@ def _load(name: str, path: Path):
 
 def _checks():
     return _load("proofread_checks", HERE / "checks.py")
+
+
+def _format_checks():
+    return _load("proofread_format_checks", HERE / "format_checks.py")
+
+
+def formatting(run: Dict, text: str) -> Optional[Dict]:
+    """The formatting check on the Word document read, or None for any other document. The
+    reader cannot see formatting, so these marks are never treated as repeating its own."""
+    src = Path(str(run.get("source", "")))
+    if src.suffix.lower() != ".docx":
+        return None
+    if not src.is_file():
+        return {"checked": False, "why": "the Word file is no longer where it was read", "marks": []}
+    return _format_checks().run(src, text)
 
 
 def _norm(s: str) -> Tuple[str, List[int]]:
@@ -144,11 +160,17 @@ def collect(run_dir: Path, output: Path, transcript: Optional[Path] = None, word
                          "fix": m.get("fix", ""), "note": m.get("note", ""),
                          "start": span[0] if span else None, "end": span[1] if span else None})
     code = [{k: f[k] for k in ("source", "category", "quote", "fix", "note", "start", "end")} for f in c.run(text)]
+    fmt = formatting(run, text)
+    if fmt is not None:
+        code += fmt.pop("marks")
     # A code check on words the reader has already marked only repeats it. It is kept (the bench
     # scores the checks on their own) but flagged here, once, for the report and the Word copy.
+    # A formatting mark never repeats one: the reader cannot see formatting.
     placed = [(f["start"], f["end"]) for f in findings if f["start"] is not None]
     for f in code:
-        f["repeats"] = any(f["start"] < e and s < f["end"] for s, e in placed)
+        f["repeats"] = f["category"] not in _format_checks().CATEGORIES and \
+            any(f["start"] < e and s < f["end"] for s, e in placed)
+    code.sort(key=lambda f: (f["start"], f["end"]))
     for f in findings + code:
         f["where"] = where(f["start"])
     findings.sort(key=lambda f: (f["start"] is None, f["start"] or 0))
@@ -165,11 +187,26 @@ def collect(run_dir: Path, output: Path, transcript: Optional[Path] = None, word
               "model": res.get("model"), "effort": res.get("effort"), "words": run.get("words"),
               "validated_up_to": run.get("validated_up_to"), "complete": coverage["answered"],
               "coverage": coverage, "usage": usage, "findings": findings, "code": code}
+    if fmt is not None:
+        result["formatting"] = fmt
     save(run_dir, result)
     if word and str(run.get("source", "")).lower().endswith(".docx"):
         # The Word copy is made from what was just saved, and records itself, or its failure, there.
         result["word"] = _load("proofread_word_marks", HERE / "word_marks.py").make(run_dir)
     return result
+
+
+def hidden_marks(r: Dict) -> List[Dict]:
+    return [f for f in r.get("code", []) if f["category"] == "hidden text"]
+
+
+def report_hidden(r: Dict) -> None:
+    """Hidden text goes first in what the session tells the user."""
+    hidden = hidden_marks(r)
+    if hidden:
+        print(f"HIDDEN    {len(hidden)} place(s) of hidden text in the document (say this first):")
+        for f in hidden:
+            print(f"  {f['where']} | {f['note']}")
 
 
 def save(run_dir: Path, result: Dict) -> None:
@@ -184,6 +221,16 @@ def render(r: Dict) -> str:
              f"Model {r['model']}, effort {r['effort']}; {r['words']} words.",
              f"Read in full: **{'yes' if r['complete'] else 'NO'}** (the reader "
              f"{'answered' if cov['answered'] else 'did not answer'}).", ""]
+    hidden = hidden_marks(r)
+    if hidden:
+        lines += [f"**HIDDEN TEXT: {len(hidden)} place(s).** The Word document holds words its reader does not "
+                  "see (set as hidden, coloured like the page, or too small to read), and the proofread read them "
+                  "as ordinary text. Hidden text in a counterparty's draft is where an instruction aimed at an AI "
+                  "would be put. Each place is marked *hidden text* below; read it before relying on the "
+                  "document.", ""]
+    fmt = r.get("formatting")
+    if fmt and not fmt.get("checked"):
+        lines.append(f"The formatting was not checked: {fmt.get('why')}.")
     longest = r.get("validated_up_to")
     if longest and (r.get("words") or 0) > longest:
         lines.append(f"The document is longer than the longest validated ({longest:,} words). It was read whole, "
@@ -229,6 +276,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     a = ap.parse_args(argv)
     r = collect(Path(a.run_dir), Path(a.output), Path(a.transcript) if a.transcript else None, not a.no_word)
     u = r["usage"]
+    report_hidden(r)
     print(f"COMPLETE  {'yes' if r['complete'] else 'NO'}")
     print(f"MARKS     {len(r['findings'])} from the reader, "
           f"{sum(1 for c in r['code'] if not c.get('repeats'))} more from the checks")
