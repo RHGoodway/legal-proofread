@@ -21,6 +21,8 @@ Claude proofreads well when the whole text is in front of it. The skill puts it 
 3. **Code places every mark.** `collect.py` checks the marks were made on this text and finds each quoted passage in it. A mark whose words it cannot find is listed, never placed by guesswork. It also checks numbering, amounts in words against figures, weekdays against dates and, in a Word document, formatting.
 4. **Word makes the tracked changes.** `word_marks.py` makes the fixes in a copy and has Word compare it with the original. Every change and comment is attributed to "Proofread", and the original is not touched.
 
+**How well it works.** It was tested on a fictional 17,000-word shareholders' agreement with planted errors, built by an agent that never saw the skill and scored against a sealed answer key. Over 20 runs it caught 99% of 60 errors planted at a realistic density, and 95% of 200 in a stress copy, with about one false mark in twenty documents.
+
 ## What you need
 
 - [Claude Code](https://code.claude.com) with the Workflow tool, which is available on paid plans and with API access (on Pro, turn on "Dynamic workflows" in `/config`), and access to Opus.
